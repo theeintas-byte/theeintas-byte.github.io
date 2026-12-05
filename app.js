@@ -173,7 +173,7 @@ function equityChart(vals, { w = 600, h = 180, mini = false } = {}) {
   const pts = vals.map((v, i) => [pad + i / (vals.length - 1) * (w - pad * 2), pad + (1 - (v - min) / r) * (h - pad * 2)]);
   const line = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join('');
   const up = vals[vals.length - 1] >= vals[0];
-  const c = up ? '#34d399' : '#fb7185';
+  const c = up ? '#15803d' : '#b91c1c';
   const id = 'g' + Math.random().toString(36).slice(2, 8);
   return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${mini ? 54 : h}" preserveAspectRatio="none" role="img" aria-label="Equity curve">
     <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".35"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>
@@ -193,8 +193,8 @@ function renderNav() {
   $('#siteTitle').textContent = s.siteTitle || 'Diaries';
   document.title = s.siteTitle || 'Diaries';
   $('#navLinks').innerHTML = s.authed
-    ? `<a href="#/">Entries</a><a href="#/settings">Settings</a><a href="#/new" class="btn primary sm">＋ Write</a>`
-    : `<a href="#/">Entries</a><a href="#/login">Log in</a>`;
+    ? `<a href="#/">Home</a><a href="#/settings">Settings</a><a href="#/new" class="btn primary sm">+ New entry</a>`
+    : `<a href="#/">Home</a><a href="#/login">Log in</a>`;
 }
 
 // ---------- home ----------
@@ -218,24 +218,26 @@ function streak(posts) {
   while (days.has(d.toDateString())) { n++; d.setDate(d.getDate() - 1); }
   return n;
 }
-function card(p) {
-  const b = p.backtest;
-  return `<a class="card glass fade-in" href="#/post/${p.id}">
-    <div class="meta">
-      <span class="badge ${p.type}">${p.type === 'backtest' ? '◆ Backtest' : '✦ Diary'}</span>
-      ${p.draft ? '<span class="badge draft">Draft</span>' : ''}
-      ${b?.verdict ? `<span class="badge ${b.verdict}">${b.verdict}</span>` : ''}
-      <span>${fmtDate(p.createdAt)}</span>
-    </div>
+const typeBadge = p => p.type === 'backtest' ? '<span class="badge backtest">Backtest</span>' : '<span class="badge diary">Writing</span>';
+function btCard(p) {
+  const b = p.backtest || {};
+  return `<a class="card glass" href="#/post/${p.id}">
+    <div class="meta">${b.verdict ? `<span class="badge ${b.verdict}">${b.verdict[0].toUpperCase() + b.verdict.slice(1)}</span>` : typeBadge(p)}<span>${fmtDate(p.createdAt)}</span></div>
     <h3>${esc(p.title)}</h3>
-    ${b ? `<div class="meta">${[b.symbol, b.timeframe, b.strategy].filter(Boolean).map(esc).join(' · ')}</div>` : ''}
-    ${b?.equity?.length > 1 ? `<div class="spark">${equityChart(b.equity, { w: 300, h: 54, mini: true })}</div>` : ''}
-    ${b ? `<div class="mini">
-      <span>Ret <b class="${cls(b.netReturn)}">${sign(b.netReturn)}</b></span>
-      <span>WR <b>${b.winRate ?? '—'}${b.winRate != null ? '%' : ''}</b></span>
-      <span>DD <b class="neg">${b.maxDrawdown != null ? '-' + Math.abs(b.maxDrawdown) + '%' : '—'}</b></span>
-    </div>` : `<p class="excerpt">${esc(plain(p.body).slice(0, 260))}</p>`}
-    <div class="meta">${p.tags.map(t => `<span>#${esc(t)}</span>`).join('')}<span style="margin-left:auto">${readMin(p.body)} min read</span></div>
+    ${[b.symbol, b.timeframe, b.strategy].some(Boolean) ? `<div class="meta">${[b.symbol, b.timeframe, b.strategy].filter(Boolean).map(esc).join(' · ')}</div>` : ''}
+    ${b.equity?.length > 1 ? `<div class="spark">${equityChart(b.equity, { w: 300, h: 54, mini: true })}</div>` : ''}
+    <div class="mini">
+      <span>Return<b class="${cls(b.netReturn)}">${sign(b.netReturn)}</b></span>
+      <span>Win rate<b>${b.winRate != null ? b.winRate + '%' : '—'}</b></span>
+      <span>Drawdown<b>${b.maxDrawdown != null ? '-' + Math.abs(b.maxDrawdown) + '%' : '—'}</b></span>
+    </div>
+    <span class="more">Read results →</span>
+  </a>`;
+}
+function diaryRow(p) {
+  return `<a class="row-item" href="#/post/${p.id}">
+    <time datetime="${p.createdAt}">${fmtDate(p.createdAt)}</time>
+    <div><h3>${esc(p.title)}</h3><p>${esc(plain(p.body).slice(0, 240)) || '&nbsp;'}</p></div>
   </a>`;
 }
 function renderHome() {
@@ -243,51 +245,50 @@ function renderHome() {
   const bts = all.filter(p => p.type === 'backtest');
   const wr = bts.filter(p => p.backtest.winRate != null);
   const avgWR = wr.length ? (wr.reduce((a, p) => a + p.backtest.winRate, 0) / wr.length).toFixed(1) + '%' : '—';
-  const totalWords = all.reduce((a, p) => a + words(p.body), 0);
   const tags = [...new Set(all.flatMap(p => p.tags))].sort();
 
   app.innerHTML = `
-  <section class="hero fade-in">
-    <span class="eyebrow"><span class="dot"></span>Trading journal · always on</span>
-    <h1>Notes, trades &amp;<br><em class="grad-text">everything in between.</em></h1>
-    <p class="lede">A private log of backtests, half-formed ideas and long thoughts. Written down so future me can see what actually worked.</p>
-    ${state.status.authed ? `<div class="hero-actions">
-      <a class="btn primary" href="#/new?type=diary">✦ New diary entry</a>
-      <a class="btn" href="#/new?type=backtest">◆ Log a backtest</a>
-    </div>` : ''}
-  </section>
-  <section class="stats">
-    <div class="stat glass"><div class="k">Entries</div><div class="v">${all.length}</div></div>
-    <div class="stat glass"><div class="k">Backtests</div><div class="v">${bts.length}</div></div>
-    <div class="stat glass"><div class="k">Avg win rate</div><div class="v">${avgWR}</div></div>
-    <div class="stat glass"><div class="k">Words written</div><div class="v">${totalWords.toLocaleString()}</div></div>
-  </section>
-  <section class="heat glass">
-    <div class="heat-head"><span>Writing activity · last 6 months</span><span>🔥 ${streak(all)} day streak</span></div>
-    <div class="heat-grid">${heatmap(all)}</div>
-  </section>
-  <section>
-    <div class="toolbar">
-      <div class="tabs" id="tabs">
-        ${['all', 'diary', 'backtest'].map(f => `<button data-f="${f}" class="${state.filter === f ? 'on' : ''}">${f === 'all' ? 'All' : f === 'diary' ? 'Diary' : 'Backtests'}</button>`).join('')}
-      </div>
-      <label class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="q" placeholder="Search everything…" value="${esc(state.q)}" aria-label="Search"></label>
+  <section class="hero">
+    <div>
+      <span class="eyebrow">Trading journal</span>
+      <h1>Backtests, results <em>&amp; notes.</em></h1>
+      <p class="lede">Every strategy I test and what I learned from it, written down plainly so I can look back and see what really worked.</p>
+      ${state.status.authed ? `<div class="hero-actions">
+        <a class="btn primary" href="#/new?type=backtest">Add a backtest</a>
+        <a class="btn" href="#/new?type=diary">Write a note</a>
+      </div>` : ''}
     </div>
-    ${tags.length ? `<div class="chips">${tags.map(t => `<button class="chip ${state.tag === t ? 'on' : ''}" data-tag="${esc(t)}">#${esc(t)}</button>`).join('')}</div>` : ''}
-    <div id="list"></div>
-  </section>`;
+    <div class="stats">
+      <div class="stat glass"><div class="k">Entries</div><div class="v">${all.length}</div></div>
+      <div class="stat glass"><div class="k">Backtests</div><div class="v">${bts.length}</div></div>
+      <div class="stat glass"><div class="k">Average win rate</div><div class="v">${avgWR}</div></div>
+      <div class="stat glass"><div class="k">Writing streak</div><div class="v">${streak(all)} day${streak(all) === 1 ? '' : 's'}</div></div>
+    </div>
+  </section>
+  <div class="toolbar">
+    <div class="tabs" id="tabs" role="group" aria-label="Show">
+      ${[['all', 'Everything'], ['backtest', 'Backtests'], ['diary', 'Writing']].map(([f, t]) => `<button data-f="${f}" class="${state.filter === f ? 'on' : ''}" aria-pressed="${state.filter === f}">${t}</button>`).join('')}
+    </div>
+    <label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" placeholder="Search" value="${esc(state.q)}" aria-label="Search entries"></label>
+  </div>
+  ${tags.length ? `<div class="chips">${tags.map(t => `<button class="chip ${state.tag === t ? 'on' : ''}" data-tag="${esc(t)}">#${esc(t)}</button>`).join('')}</div>` : ''}
+  <div id="list"></div>`;
 
   const drawList = () => {
     const q = state.q.toLowerCase();
     const list = all.filter(p =>
-      (state.filter === 'all' || p.type === state.filter) &&
       (!state.tag || p.tags.includes(state.tag)) &&
       (!q || (p.title + ' ' + p.body + ' ' + p.tags.join(' ') + ' ' + JSON.stringify(p.backtest || {})).toLowerCase().includes(q)));
-    $('#list').innerHTML = list.length ? `<div class="grid">${list.map(card).join('')}</div>` : `
-      <div class="empty glass"><div class="big">🗒️</div><h3>${all.length ? 'Nothing matches' : 'The first page is blank'}</h3>
-      <p>${all.length ? 'Try another search or filter.' : state.status.authed ? 'Write your first entry or log a backtest.' : 'Nothing published yet.'}</p>
-      ${!all.length && state.status.authed ? '<a class="btn primary" href="#/new">Start writing</a>' : ''}</div>`;
+    const B = list.filter(p => p.type === 'backtest'), D = list.filter(p => p.type !== 'backtest');
+    const showB = state.filter !== 'diary', showD = state.filter !== 'backtest';
+    let html = '';
+    if (showB && B.length) html += `<section class="section"><div class="section-head"><h2>Backtests</h2><p>${B.length} tested</p></div><div class="grid">${B.map(btCard).join('')}</div></section>`;
+    if (showD && D.length) html += `<section class="section"><div class="section-head"><h2>Writing</h2><p>${D.length} entr${D.length === 1 ? 'y' : 'ies'}</p></div><div class="rows">${D.map(diaryRow).join('')}</div></section>`;
+    $('#list').innerHTML = html || `<div class="section empty">
+      <h3>${all.length ? 'Nothing found' : 'Nothing here yet'}</h3>
+      <p>${all.length ? 'Try a different word, or tap “Everything”.' : state.status.authed ? 'Add your first backtest or write a note.' : 'Check back soon.'}</p>
+      ${!all.length && state.status.authed ? '<a class="btn primary" href="#/new?type=backtest">Add a backtest</a>' : ''}</div>`;
   };
   drawList();
   $('#tabs').onclick = e => { const f = e.target.dataset.f; if (!f) return; state.filter = f; renderHome(); };
@@ -302,10 +303,10 @@ async function renderPost(id) {
   const b = p.backtest;
   const metric = (k, v, c = '') => `<div><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`;
   app.innerHTML = `<article class="post fade-in">
-    <a class="back" href="#/">← All entries</a>
+    <a class="back" href="#/">← Back to all entries</a>
     <header class="post-head">
       <div class="meta">
-        <span class="badge ${p.type}">${p.type === 'backtest' ? '◆ Backtest' : '✦ Diary'}</span>
+        ${typeBadge(p)}
         ${p.draft ? '<span class="badge draft">Draft</span>' : ''}
         ${b?.verdict ? `<span class="badge ${b.verdict}">${b.verdict}</span>` : ''}
       </div>
@@ -363,8 +364,8 @@ async function renderEditor(id, params) {
     <div class="editor-top">
       <h2>${id ? 'Edit entry' : 'New entry'}</h2>
       <div class="type-pick" id="typePick">
-        <button type="button" data-t="diary">✦ Diary</button>
-        <button type="button" data-t="backtest">◆ Backtest</button>
+        <button type="button" data-t="backtest">Backtest</button>
+        <button type="button" data-t="diary">Writing</button>
       </div>
     </div>
     <form id="ed">
@@ -374,7 +375,7 @@ async function renderEditor(id, params) {
         ${f('mood', 'Mood / vibe', p.mood, 'placeholder="optional — focused, tired, hyped…"')}
       </div>
       <div id="btFields" class="bt-box glass">
-        <h4><span class="badge backtest">◆ Backtest results</span></h4>
+        <h4>Backtest results</h4>
         <p class="hint">Fill in what you have — every field is optional.</p>
         <div class="row c3">
           ${f('strategy', 'Strategy', b.strategy, 'placeholder="EMA cross 9/21"')}
@@ -403,16 +404,15 @@ async function renderEditor(id, params) {
       </div>
       <div class="write-wrap glass">
         <div class="md-bar" id="mdBar">
-          <button type="button" data-md="**|**" title="Bold (Ctrl+B)"><b>B</b></button>
-          <button type="button" data-md="*|*" title="Italic (Ctrl+I)"><i>I</i></button>
-          <button type="button" data-md="## |" title="Heading">H</button>
-          <button type="button" data-md="> |" title="Quote">❝</button>
-          <button type="button" data-md="- |" title="List">•</button>
-          <button type="button" data-md="- [ ] |" title="Checklist">☐</button>
-          <button type="button" data-md="\`|\`" title="Code">&lt;/&gt;</button>
-          <button type="button" data-md="[|](https://)" title="Link">🔗</button>
-          <button type="button" data-md="table" title="Table">▦</button>
-          <button type="button" id="imgBtn" title="Upload image (or paste one)">🖼</button>
+          <button type="button" data-md="**|**" title="Ctrl+B">Bold</button>
+          <button type="button" data-md="*|*" title="Ctrl+I"><i>Italic</i></button>
+          <button type="button" data-md="## |">Heading</button>
+          <button type="button" data-md="- |">List</button>
+          <button type="button" data-md="- [ ] |">Checklist</button>
+          <button type="button" data-md="> |">Quote</button>
+          <button type="button" data-md="[|](https://)">Link</button>
+          <button type="button" data-md="table">Table</button>
+          <button type="button" id="imgBtn" title="Or paste a screenshot straight into the text">Add picture</button>
           <span class="sep"></span>
           <button type="button" id="prevBtn">Preview</button>
           <span class="count" id="count"></span>
