@@ -74,8 +74,7 @@ label.field > span { display: block; font-size: 16px; font-weight: 700; color: v
 .glass { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); }
 
 /* ---------- intro (portfolio header) ---------- */
-.hero { display: grid; grid-template-columns: 1.4fr 1fr; gap: 40px; align-items: end; padding: 8px 0 40px; border-bottom: 1px solid var(--line); }
-@media (max-width: 760px) { .hero { grid-template-columns: 1fr; gap: 24px; } }
+.hero { padding: 8px 0 40px; border-bottom: 1px solid var(--line); }
 .eyebrow { display: inline-block; font-size: 16px; font-weight: 700; color: var(--accent); margin-bottom: 6px; }
 .eyebrow .dot { display: none; }
 .hero h1 { font-family: var(--serif); font-size: clamp(38px, 6vw, 58px); line-height: 1.08; font-weight: 700; letter-spacing: -.01em; margin: 0 0 16px; }
