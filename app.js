@@ -80,7 +80,7 @@ const store = {
 const num = v => (v === '' || v == null || isNaN(Number(v))) ? null : Number(v);
 const str = (v, max = 200) => (typeof v === 'string' ? v : '').slice(0, max).trim();
 function cleanPost(input, existing = {}) {
-  const type = input.type === 'backtest' ? 'backtest' : 'diary';
+  const type = ['backtest', 'optimization'].includes(input.type) ? input.type : 'diary';
   const p = {
     id: existing.id || Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join(''),
     type, title: str(input.title) || 'Untitled', body: input.body || '',
@@ -88,7 +88,7 @@ function cleanPost(input, existing = {}) {
     mood: str(input.mood, 40),
     createdAt: existing.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString(),
   };
-  if (type === 'backtest') {
+  if (type !== 'diary') {
     const b = input.backtest || {};
     p.backtest = {
       strategy: str(b.strategy), symbol: str(b.symbol), timeframe: str(b.timeframe),
@@ -98,6 +98,9 @@ function cleanPost(input, existing = {}) {
       verdict: ['promising', 'meh', 'failed'].includes(b.verdict) ? b.verdict : '',
       equity: (b.equity || []).map(Number).filter(n => isFinite(n)).slice(0, 5000),
     };
+    if (type === 'optimization') Object.assign(p.backtest, {
+      paramsTested: str(b.paramsTested, 500), bestParams: str(b.bestParams, 300), runs: num(b.runs),
+    });
   }
   return p;
 }
@@ -217,13 +220,15 @@ function streak(posts) {
   while (days.has(d.toDateString())) { n++; d.setDate(d.getDate() - 1); }
   return n;
 }
-const typeBadge = p => p.type === 'backtest' ? '<span class="badge backtest">Backtest</span>' : '<span class="badge diary">Writing</span>';
+const TYPE_NAME = { backtest: 'Backtest', optimization: 'Optimization', diary: 'Note' };
+const typeBadge = p => `<span class="badge ${p.type}">${TYPE_NAME[p.type] || 'Note'}</span>`;
 function btCard(p) {
   const b = p.backtest || {};
   return `<a class="card glass" href="#/post/${p.id}">
-    <div class="meta">${b.verdict ? `<span class="badge ${b.verdict}">${b.verdict[0].toUpperCase() + b.verdict.slice(1)}</span>` : typeBadge(p)}<span>${fmtDate(p.createdAt)}</span></div>
+    <div class="meta">${typeBadge(p)}${b.verdict ? `<span class="badge ${b.verdict}">${b.verdict}</span>` : ''}<span>${fmtDate(p.createdAt)}</span></div>
     <h3>${esc(p.title)}</h3>
     ${[b.symbol, b.timeframe, b.strategy].some(Boolean) ? `<div class="meta">${[b.symbol, b.timeframe, b.strategy].filter(Boolean).map(esc).join(' · ')}</div>` : ''}
+    ${b.bestParams ? `<div class="meta">Best settings: <b style="color:var(--text)">${esc(b.bestParams)}</b></div>` : ''}
     ${b.equity?.length > 1 ? `<div class="spark">${equityChart(b.equity, { w: 300, h: 54, mini: true })}</div>` : ''}
     <div class="mini">
       <span>Return<b class="${cls(b.netReturn)}">${sign(b.netReturn)}</b></span>
@@ -254,13 +259,13 @@ function renderHome() {
       <p class="lede">Every strategy I test from my old laptop, and what I learned from it.</p>
       ${state.status.authed ? `<div class="hero-actions">
         <a class="btn primary" href="#/new?type=backtest">Add a backtest</a>
-        <a class="btn" href="#/new?type=diary">Write a note</a>
+        <a class="btn" href="#/new?type=optimization">Add an optimization</a>
       </div>` : ''}
     </div>
   </section>
   <div class="toolbar">
     <div class="tabs" id="tabs" role="group" aria-label="Show">
-      ${[['all', 'Everything'], ['backtest', 'Backtests'], ['diary', 'Writing']].map(([f, t]) => `<button data-f="${f}" class="${state.filter === f ? 'on' : ''}" aria-pressed="${state.filter === f}">${t}</button>`).join('')}
+      ${[['all', 'Everything'], ['backtest', 'Backtest'], ['optimization', 'Optimization']].map(([f, t]) => `<button data-f="${f}" class="${state.filter === f ? 'on' : ''}" aria-pressed="${state.filter === f}">${t}</button>`).join('')}
     </div>
     <label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       <input id="q" placeholder="Search" value="${esc(state.q)}" aria-label="Search entries"></label>
@@ -273,14 +278,15 @@ function renderHome() {
     const list = all.filter(p =>
       (!state.tag || p.tags.includes(state.tag)) &&
       (!q || (p.title + ' ' + p.body + ' ' + p.tags.join(' ') + ' ' + JSON.stringify(p.backtest || {})).toLowerCase().includes(q)));
-    const B = list.filter(p => p.type === 'backtest'), D = list.filter(p => p.type !== 'backtest');
-    const showB = state.filter !== 'diary', showD = state.filter !== 'backtest';
+    const B = list.filter(p => p.type === 'backtest'), O = list.filter(p => p.type === 'optimization'), D = list.filter(p => p.type === 'diary');
+    const f = state.filter;
     let html = '';
-    if (showB && B.length) html += `<section class="section"><div class="section-head"><h2>Backtests</h2><p>${B.length} tested</p></div><div class="grid">${B.map(btCard).join('')}</div></section>`;
-    if (showD && D.length) html += `<section class="section"><div class="section-head"><h2>Writing</h2><p>${D.length} entr${D.length === 1 ? 'y' : 'ies'}</p></div><div class="rows">${D.map(diaryRow).join('')}</div></section>`;
+    if ((f === 'all' || f === 'backtest') && B.length) html += `<section class="section"><div class="section-head"><h2>Backtest</h2><p>${B.length} tested</p></div><div class="grid">${B.map(btCard).join('')}</div></section>`;
+    if ((f === 'all' || f === 'optimization') && O.length) html += `<section class="section"><div class="section-head"><h2>Optimization</h2><p>${O.length} optimized</p></div><div class="grid">${O.map(btCard).join('')}</div></section>`;
+    if (f === 'all' && D.length) html += `<section class="section"><div class="section-head"><h2>Notes</h2><p>${D.length} entr${D.length === 1 ? 'y' : 'ies'}</p></div><div class="rows">${D.map(diaryRow).join('')}</div></section>`;
     $('#list').innerHTML = html || `<div class="section empty">
       <h3>${all.length ? 'Nothing found' : 'Nothing here yet'}</h3>
-      <p>${all.length ? 'Try a different word, or tap “Everything”.' : state.status.authed ? 'Add your first backtest or write a note.' : 'Check back soon.'}</p>
+      <p>${all.length ? 'Try a different word, or tap “Everything”.' : state.status.authed ? 'Add your first backtest or optimization.' : 'Check back soon.'}</p>
       ${!all.length && state.status.authed ? '<a class="btn primary" href="#/new?type=backtest">Add a backtest</a>' : ''}</div>`;
   };
   drawList();
@@ -317,6 +323,9 @@ async function renderPost(id) {
         ${b.symbol ? `<span>Market <b>${esc(b.symbol)}</b></span>` : ''}
         ${b.timeframe ? `<span>Timeframe <b>${esc(b.timeframe)}</b></span>` : ''}
         ${b.periodStart || b.periodEnd ? `<span>Period <b>${esc(b.periodStart || '?')} → ${esc(b.periodEnd || '?')}</b></span>` : ''}
+        ${b.runs != null ? `<span>Combinations tested <b>${b.runs.toLocaleString()}</b></span>` : ''}
+        ${b.paramsTested ? `<span>Parameters tested <b>${esc(b.paramsTested)}</b></span>` : ''}
+        ${b.bestParams ? `<span>Best settings <b>${esc(b.bestParams)}</b></span>` : ''}
       </div>
       <div class="bt-grid">
         ${metric('Net return', sign(b.netReturn), cls(b.netReturn))}
@@ -346,7 +355,7 @@ async function renderPost(id) {
 // ---------- editor ----------
 async function renderEditor(id, params) {
   if (!state.status.authed) { location.hash = '#/login'; return; }
-  let p = { type: params.get('type') === 'backtest' ? 'backtest' : 'diary', title: '', body: '', tags: [], mood: '', draft: false, backtest: {} };
+  let p = { type: params.get('type') === 'optimization' ? 'optimization' : 'backtest', title: '', body: '', tags: [], mood: '', draft: false, backtest: {} };
   const draftKey = 'diaries-draft-' + (id || 'new');
   if (id) { p = state.posts.find(x => x.id === id); if (!p) { location.hash = '#/'; return; } }
   else { try { const saved = JSON.parse(localStorage.getItem(draftKey)); if (saved && confirm('You have an unsaved draft. Restore it?')) p = saved; else localStorage.removeItem(draftKey); } catch { } }
@@ -358,7 +367,7 @@ async function renderEditor(id, params) {
       <h2>${id ? 'Edit entry' : 'New entry'}</h2>
       <div class="type-pick" id="typePick">
         <button type="button" data-t="backtest">Backtest</button>
-        <button type="button" data-t="diary">Writing</button>
+        <button type="button" data-t="optimization">Optimization</button>
       </div>
     </div>
     <form id="ed">
@@ -368,8 +377,15 @@ async function renderEditor(id, params) {
         ${f('mood', 'Mood / vibe', p.mood, 'placeholder="optional — focused, tired, hyped…"')}
       </div>
       <div id="btFields" class="bt-box glass">
-        <h4>Backtest results</h4>
-        <p class="hint">Fill in what you have — every field is optional.</p>
+        <h4 id="btHead">Backtest results</h4>
+        <p class="hint" id="btHint">Fill in what you have — every field is optional.</p>
+        <div id="optFields">
+          <div class="row c2">
+            ${f('paramsTested', 'Parameters tested', b.paramsTested, 'placeholder="Fast EMA 5–20, Slow EMA 20–60"')}
+            ${f('bestParams', 'Best settings found', b.bestParams, 'placeholder="Fast 12 / Slow 34"')}
+          </div>
+          <div class="row c3">${f('runs', 'Combinations tested', b.runs, 'type="number" step="1" placeholder="480"')}</div>
+        </div>
         <div class="row c3">
           ${f('strategy', 'Strategy', b.strategy, 'placeholder="EMA cross 9/21"')}
           ${f('symbol', 'Market / symbol', b.symbol, 'placeholder="BTCUSDT"')}
@@ -428,7 +444,10 @@ async function renderEditor(id, params) {
   let type = p.type;
   const setType = t => {
     type = t;
-    $('#btFields').hidden = t !== 'backtest';
+    $('#btFields').hidden = t === 'diary';
+    $('#optFields').hidden = t !== 'optimization';
+    $('#btHead').textContent = t === 'optimization' ? 'Optimization results' : 'Backtest results';
+    $('#btHint').textContent = t === 'optimization' ? 'Numbers below are for the best settings. Every field is optional.' : 'Fill in what you have — every field is optional.';
     $('#typePick').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   };
   setType(type);
@@ -439,7 +458,8 @@ async function renderEditor(id, params) {
     return {
       type, title: d.title, body: d.body, mood: d.mood,
       tags: d.tags.split(',').map(s => s.trim()).filter(Boolean),
-      backtest: type === 'backtest' ? {
+      backtest: type !== 'diary' ? {
+        paramsTested: d.paramsTested, bestParams: d.bestParams, runs: d.runs,
         strategy: d.strategy, symbol: d.symbol, timeframe: d.timeframe, periodStart: d.periodStart, periodEnd: d.periodEnd,
         verdict: d.verdict, netReturn: d.netReturn, winRate: d.winRate, profitFactor: d.profitFactor,
         maxDrawdown: d.maxDrawdown, trades: d.trades, sharpe: d.sharpe,
