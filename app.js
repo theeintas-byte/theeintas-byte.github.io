@@ -251,17 +251,11 @@ function renderHome() {
     <div>
       <span class="eyebrow">Trading journal</span>
       <h1>Backtests, results <em>&amp; notes.</em></h1>
-      <p class="lede">Every strategy I test and what I learned from it, written down plainly so I can look back and see what really worked.</p>
+      <p class="lede">Every strategy I test from my old laptop, and what I learned from it.</p>
       ${state.status.authed ? `<div class="hero-actions">
         <a class="btn primary" href="#/new?type=backtest">Add a backtest</a>
         <a class="btn" href="#/new?type=diary">Write a note</a>
       </div>` : ''}
-    </div>
-    <div class="stats">
-      <div class="stat glass"><div class="k">Entries</div><div class="v">${all.length}</div></div>
-      <div class="stat glass"><div class="k">Backtests</div><div class="v">${bts.length}</div></div>
-      <div class="stat glass"><div class="k">Average win rate</div><div class="v">${avgWR}</div></div>
-      <div class="stat glass"><div class="k">Writing streak</div><div class="v">${streak(all)} day${streak(all) === 1 ? '' : 's'}</div></div>
     </div>
   </section>
   <div class="toolbar">
