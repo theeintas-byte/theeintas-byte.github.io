@@ -135,6 +135,7 @@ label.field > span { display: block; font-size: 16px; font-weight: 700; color: v
 .badge { text-transform: capitalize; display: inline-block; font-size: 15px; font-weight: 700; padding: 2px 10px; border-radius: 6px; }
 .badge.diary { color: #5b21b6; background: #f1ebff; }
 .badge.backtest { color: var(--accent); background: var(--accent-soft); }
+.badge.optimization { color: #0f766e; background: #e2f5f2; }
 .badge.draft, .badge.meh { color: var(--amber); background: var(--amber-soft); }
 .badge.promising { color: var(--green); background: var(--green-soft); }
 .badge.failed { color: var(--red); background: var(--red-soft); }
