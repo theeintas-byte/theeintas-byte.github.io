@@ -190,7 +190,6 @@ function maxDD(vals) {
 // ---------- nav ----------
 function renderNav() {
   const s = state.status;
-  $('#siteTitle').textContent = s.siteTitle || 'Diaries';
   document.title = s.siteTitle || 'Diaries';
   $('#navLinks').innerHTML = s.authed
     ? `<a href="#/">Home</a><a href="#/settings">Settings</a><a href="#/new" class="btn primary sm">+ New entry</a>`
