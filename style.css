@@ -35,7 +35,7 @@ a:hover { text-decoration-thickness: 2px; }
 .nav {
   position: sticky; top: 0; z-index: 20; background: rgba(255,255,255,.96);
   border-bottom: 1px solid var(--line);
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  display: flex; align-items: center; justify-content: flex-end; gap: 12px;
   padding: 14px max(16px, calc((100% - 1040px) / 2));
 }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); font-weight: 700; font-size: 22px; font-family: var(--serif); }
